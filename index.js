@@ -48,9 +48,9 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIO
 
 /** 面向模型的公告：有这个工具、什么时候用。 */
 export const HTTP_TOOL_GUIDANCE = [
-  '本机已安装 **@todrink/dsh-http**，它提供 `http_request` 工具：可以直接发任意 HTTP(S) 请求（方法 / 请求头 / JSON 或原始 body / 超时 / 重定向），不需要经过 PowerShell 或 curl。',
+  '本机已安装 **@todrink/dsh-http**，它提供 `http_request` 工具：可以直接发任意 HTTP(S) 请求（方法 / 请求头 / JSON 或原始 body / 超时 / 重定向），不需要经过 PowerShell、zsh/bash 或 curl。',
   '**什么时候用**：调外部 API、查接口返回、POST 表单或 JSON、带 Authorization 头请求、下载文件或图片时。',
-  '用它的理由：参数直接传给工具，不经过 shell 的编码层，**不会像 PowerShell 那样把中文变成 `???`，也不用跟引号搏斗**。',
+  '用它的理由：参数直接传给工具，不经过 shell 的编码层，**不会像 Windows PowerShell 或各平台 shell 那样把中文变成 `???`，也不用跟引号搏斗**。',
   '用法：`http_request({ url, method, headers, json | body, timeout_ms, save_to })`。返回 `status` / `headers` / `bodyPreview`；非 2xx 也正常返回（看 `ok=false`），不是错误。',
   '**大响应/二进制**（图片、音频、zip、视频）要传 `save_to` 存到绝对路径，返回体只给预览，别指望在正文里看到二进制。',
   '**安全**：不要把 Authorization、token、Cookie 的值抄进回复、日志或最终结论；只报状态码和结论。',
@@ -247,7 +247,7 @@ export function apply(ctx, config) {
       description: [
         '发一个 HTTP(S) 请求，拿回状态码、响应头和正文预览。',
         '支持任意方法、自定义请求头、JSON 或原始 body、超时、重定向开关；大响应或二进制文件可用 save_to 存到本地绝对路径。',
-        '不经过 shell，中文和 JSON 不会像 PowerShell 那样变乱码。',
+        '不经过 shell，中文和 JSON 不会像 Windows PowerShell / 各平台 shell 那样变乱码或踩引号坑。',
         '非 2xx 也正常返回（ok=false），不是错误；网络层失败才返回 error/errorCode。',
         '只允许 http/https；link-local 地址（169.254.*）默认拒绝。',
         '响应正文默认只回前 100 KB 预览；要完整内容就传 save_to。',
@@ -255,47 +255,44 @@ export function apply(ctx, config) {
       ].join('\n'),
       timeoutMs: DEFAULTS.maxTimeoutMs + 5_000,
       parameters: {
-        type: 'object',
-        required: ['url'],
-        properties: {
-          url: {
-            type: 'string',
-            description: '完整 URL，必须 http:// 或 https:// 开头。',
-          },
-          method: {
-            type: 'string',
-            description: 'HTTP 方法：GET（默认）/POST/PUT/PATCH/DELETE/HEAD/OPTIONS。',
-          },
-          headers: {
-            type: 'object',
-            additionalProperties: true,
-            description: '请求头对象，如 {"Authorization":"Bearer xxx","X-Request-Id":"1"}；值一律按字符串发送。',
-          },
-          json: {
-            type: 'object',
-            additionalProperties: true,
-            description: 'JSON 请求体（对象）。会自动加 Content-Type: application/json；和 body 二选一。',
-          },
-          body: {
-            type: 'string',
-            description: '原始请求体字符串（表单、纯文本、JSON 数组等）。与 json 二选一。',
-          },
-          timeout_ms: {
-            type: 'number',
-            description: `超时毫秒，默认 ${DEFAULTS.timeoutMs}，上限 ${DEFAULTS.maxTimeoutMs}。`,
-          },
-          max_preview_bytes: {
-            type: 'number',
-            description: `正文预览上限字节，默认 ${DEFAULTS.maxPreviewBytes}，上限 5 MB。`,
-          },
-          save_to: {
-            type: 'string',
-            description: '把完整响应体写到这个绝对路径（下载图片/文件/大 JSON 用）。目录不存在会自动建。',
-          },
-          follow_redirects: {
-            type: 'boolean',
-            description: '是否跟随重定向，默认 true；传 false 时 3xx 原样返回。',
-          },
+        url: {
+          type: 'string',
+          required: true,
+          description: '完整 URL，必须 http:// 或 https:// 开头。',
+        },
+        method: {
+          type: 'string',
+          description: 'HTTP 方法：GET（默认）/POST/PUT/PATCH/DELETE/HEAD/OPTIONS。',
+        },
+        headers: {
+          type: 'object',
+          additionalProperties: true,
+          description: '请求头对象，如 {"Authorization":"Bearer xxx","X-Request-Id":"1"}；值一律按字符串发送。',
+        },
+        json: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'JSON 请求体（对象）。会自动加 Content-Type: application/json；和 body 二选一。',
+        },
+        body: {
+          type: 'string',
+          description: '原始请求体字符串（表单、纯文本、JSON 数组等）。与 json 二选一。',
+        },
+        timeout_ms: {
+          type: 'number',
+          description: `超时毫秒，默认 ${DEFAULTS.timeoutMs}，上限 ${DEFAULTS.maxTimeoutMs}。`,
+        },
+        max_preview_bytes: {
+          type: 'number',
+          description: `正文预览上限字节，默认 ${DEFAULTS.maxPreviewBytes}，上限 5 MB。`,
+        },
+        save_to: {
+          type: 'string',
+          description: '把完整响应体写到这个绝对路径（下载图片/文件/大 JSON 用）。目录不存在会自动建。',
+        },
+        follow_redirects: {
+          type: 'boolean',
+          description: '是否跟随重定向，默认 true；传 false 时 3xx 原样返回。',
         },
       },
       output: {
@@ -315,7 +312,7 @@ export function apply(ctx, config) {
             truncated: { type: 'boolean' },
             binary: { type: 'boolean' },
             bodyPreview: { type: 'string' },
-            json: { description: '解析后的 JSON 正文；不是合法 JSON 时不出现。' },
+            json: { type: 'object', additionalProperties: true, description: '解析后的 JSON 对象正文；不是合法 JSON 对象时不出现。' },
             savedTo: { type: 'string' },
             finalUrl: { type: 'string' },
             redirected: { type: 'boolean' },
@@ -491,7 +488,8 @@ async function runRequest(args, opts) {
       result.bodyPreview = text;
       if (contentType.includes('json') && text.trim() !== '' && !drained.truncated) {
         try {
-          result.json = JSON.parse(text);
+          const parsed = JSON.parse(text);
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) result.json = parsed;
         } catch {
           /* 不是合法 JSON 就只留文本 */
         }
