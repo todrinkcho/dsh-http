@@ -1,11 +1,11 @@
 # @todrink/dsh-http — 给 DSH agent 一个能发 HTTP 请求的工具
 
 一个工具：**`http_request`**。让机器人（以及任何 DSH 会话）能直接发 HTTP(S) 请求，
-不经过 PowerShell / curl。
+不经过 PowerShell / zsh / bash / curl。
 
 ## 为什么要有它
 
-DSH 的 shell 工具本来就能发请求（`pwsh` + `Invoke-WebRequest`、`curl`），但在真实使用里会碰到两类失败：
+DSH 的 shell 工具本来就能发请求（Windows PowerShell 的 `Invoke-WebRequest`、macOS/Linux 的 `curl`），但在真实使用里会碰到两类失败：
 
 - **编码**：把中文当命令行参数传，经过 shell 的编码层后到达服务端的已经是乱码，而且请求一旦发出就撤不回；
 - **引号**：在会话正文里手写 `<at>` / JSON / 引号，嵌套层数一多就反复出错。
@@ -28,7 +28,7 @@ DSH 的 shell 工具本来就能发请求（`pwsh` + `Invoke-WebRequest`、`curl
 | `follow_redirects` | boolean | 默认 true；false 时 3xx 原样返回 |
 
 返回：`status` / `statusText` / `ok` / `headers` / `contentType` / `bytes` /
-`bodyPreview` / `json`（合法 JSON 时）/ `truncated` / `binary` / `savedTo` /
+`bodyPreview` / `json`（合法 JSON 对象时）/ `truncated` / `binary` / `savedTo` /
 `finalUrl` / `redirected` / `elapsedMs`；网络层失败返回 `error` + `errorCode` + `hint`。
 **非 2xx 不是错误**（`ok=false`），照常返回。
 
@@ -64,6 +64,13 @@ plugin_manager remove_bundle target=@todrink/dsh-http
 手工兜底：从 profile 的 `package.json` 的 `dependencies` 和 `dsh.profile.bundles` 里删掉
 `@todrink/dsh-http`，再删 `node_modules/@todrink/dsh-http` junction（都在 DSH 退出后做）。
 
+## macOS
+
+- 已在 macOS 26.4（Apple Silicon，arm64）+ DSH 0.2.2-rc.5 实机验证。
+- 实现只用 Node 内置 `fetch` / `TextDecoder`，没有平台专属路径或命令；工具注册、中文 UTF-8 请求体、响应预览、`save_to` 存盘均可用。
+- 请求头仍是 HTTP 规范的 Latin-1 限制，中文头值会明确报错；这不区分平台。
+- 如果你从旧版本升级：0.1.5 的 `parameters` 用了整份 JSON Schema，DSH 0.2.2-rc.5 会拒绝注册（`parameters.type must be a value schema object`）。本仓库已改为参数名到 schema 的映射；请安装包含该修复的版本。
+
 ## 自测
 
 ```bash
@@ -76,6 +83,7 @@ node _selftest.mjs
 ## 已知限制
 
 - 请求头只支持 Latin-1（HTTP 规范如此），中文头值会明确报错。
-- 不支持客户端证书 / 自签名证书放行（要连自签内网服务先用 pwsh 或改插件）。
+- `json` 字段只返回顶层 JSON 对象；JSON 数组/标量仍完整保留在 `bodyPreview` 文本里（DSH 当前 tool schema 要求输出属性有具体类型）。
+- 不支持客户端证书 / 自签名证书放行（要连自签内网服务先用 shell 工具或改插件）。
 - 不支持 multipart 上传（`-F` 那种）；要传文件先 `save_to`/脚本，或后续加 `form` 参数。
 - 大文件必须给 `save_to`；不给只回预览（默认 100 KB）。
