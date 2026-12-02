@@ -52,6 +52,17 @@ const tool = captured.tools[0];
 ok(tool.name === 'http_request', '工具名是 http_request', tool.name);
 ok(captured.promptSections.length === 1, '注册了 1 段系统提示');
 
+/* 形状断言：DSH 的 defineTool 要的是「参数名 → schema」映射，不是整份 JSON Schema。
+   0.1.5 正是在这里写错，导致装进 DSH 0.2.2-rc.5 就注册失败；这条断言不依赖宿主也能兜住。 */
+const paramNames = Object.keys(tool.parameters ?? {});
+ok(paramNames.length > 0, 'parameters 是非空对象');
+ok(!paramNames.includes('type') && !paramNames.includes('properties') && !paramNames.includes('required'),
+  'parameters 是参数名映射，不是整份 JSON Schema', paramNames.join(','));
+ok(paramNames.every((key) => typeof tool.parameters[key]?.type === 'string'),
+  '每个参数都声明了 type', paramNames.join(','));
+ok(tool.parameters.url?.required === true, 'url 用 required: true 标记必填');
+ok(tool.output?.schema?.properties?.json?.type === 'json', 'json 输出声明为 type: json');
+
 const call = (args) => tool.execute(args);
 
 /* -------------------------------------------------------------- 测试服务 */
@@ -76,6 +87,14 @@ const server = http.createServer((req, res) => {
       case '/json':
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true, who: 'selftest', n: 42 }));
+        break;
+      case '/json-array':
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify([{ id: 1 }, { id: 2 }]));
+        break;
+      case '/json-scalar':
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end('42');
         break;
       case '/echo': {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -134,6 +153,12 @@ try {
   r = await call({ url: `${baseUrl}/json` });
   ok(r.json && r.json.n === 42, 'JSON 正文解析成对象', JSON.stringify(r.json));
   ok(String(r.headers['content-type']).includes('application/json'), '响应头带 content-type');
+
+  // 2b. JSON 数组 / 标量也要进 json 字段（不能因为 schema 只能写 object 就丢掉）
+  r = await call({ url: `${baseUrl}/json-array` });
+  ok(Array.isArray(r.json) && r.json.length === 2, 'JSON 数组进 json 字段', JSON.stringify(r.json));
+  r = await call({ url: `${baseUrl}/json-scalar` });
+  ok(r.json === 42, 'JSON 标量进 json 字段', String(r.json));
 
   // 3. POST JSON body，自动带 Content-Type
   r = await call({ url: `${baseUrl}/echo`, method: 'POST', json: { 名字: '测试值', n: 1 } });

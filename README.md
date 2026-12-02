@@ -28,7 +28,7 @@ DSH 的 shell 工具本来就能发请求（Windows PowerShell 的 `Invoke-WebRe
 | `follow_redirects` | boolean | 默认 true；false 时 3xx 原样返回 |
 
 返回：`status` / `statusText` / `ok` / `headers` / `contentType` / `bytes` /
-`bodyPreview` / `json`（合法 JSON 对象时）/ `truncated` / `binary` / `savedTo` /
+`bodyPreview` / `json`（合法 JSON 时）/ `truncated` / `binary` / `savedTo` /
 `finalUrl` / `redirected` / `elapsedMs`；网络层失败返回 `error` + `errorCode` + `hint`。
 **非 2xx 不是错误**（`ok=false`），照常返回。
 
@@ -77,13 +77,13 @@ plugin_manager remove_bundle target=@todrink/dsh-http
 node _selftest.mjs
 ```
 
-起一个本地 HTTP 服务，跑 39 条用例（文本/JSON/中文 POST/请求头/404/重定向/超时/
+起一个本地 HTTP 服务，跑 46 条用例（文本/JSON/JSON 数组与标量/中文 POST/请求头/404/重定向/超时/
 二进制/存盘/截断/参数校验/HEAD/渲染），全过才返回 0。不联网、不写工作区外文件。
 
 ## 已知限制
 
 - 请求头只支持 Latin-1（HTTP 规范如此），中文头值会明确报错。
-- `json` 字段只返回顶层 JSON 对象；JSON 数组/标量仍完整保留在 `bodyPreview` 文本里（DSH 当前 tool schema 要求输出属性有具体类型）。
+- `json` 输出用 schema DSL 的 `type: 'json'`，对象 / 数组 / 标量都能拿到；不要改成 `type: 'object'`，那会把数组和标量从 `json` 里挤掉。
 - 不支持客户端证书 / 自签名证书放行（要连自签内网服务先用 shell 工具或改插件）。
 - 不支持 multipart 上传（`-F` 那种）；要传文件先 `save_to`/脚本，或后续加 `form` 参数。
 - 大文件必须给 `save_to`；不给只回预览（默认 100 KB）。

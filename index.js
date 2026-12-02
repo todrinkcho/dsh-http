@@ -312,7 +312,7 @@ export function apply(ctx, config) {
             truncated: { type: 'boolean' },
             binary: { type: 'boolean' },
             bodyPreview: { type: 'string' },
-            json: { type: 'object', additionalProperties: true, description: '解析后的 JSON 对象正文；不是合法 JSON 对象时不出现。' },
+            json: { type: 'json', description: '解析后的 JSON 正文（对象、数组或标量）；不是合法 JSON 时不出现。' },
             savedTo: { type: 'string' },
             finalUrl: { type: 'string' },
             redirected: { type: 'boolean' },
@@ -488,8 +488,7 @@ async function runRequest(args, opts) {
       result.bodyPreview = text;
       if (contentType.includes('json') && text.trim() !== '' && !drained.truncated) {
         try {
-          const parsed = JSON.parse(text);
-          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) result.json = parsed;
+          result.json = JSON.parse(text);
         } catch {
           /* 不是合法 JSON 就只留文本 */
         }
