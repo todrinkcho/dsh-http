@@ -8,6 +8,10 @@
     "./package.json": "./package.json"
   },
   "main": "index.js",
+  "scripts": {
+    "test": "node _selftest.mjs",
+    "prepublishOnly": "node _selftest.mjs"
+  },
   "files": [
     "index.js",
     "cordis.patch.yml",

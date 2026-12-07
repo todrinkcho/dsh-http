@@ -8,8 +8,10 @@
 
 import http from 'node:http';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { apply, name as pluginName } from './index.js';
 
@@ -68,6 +70,35 @@ ok(Array.isArray(tool.parameters?.required) && tool.parameters.required.includes
 ok(tool.output?.schema?.type === 'object', 'output.schema 顶层 type 是 object');
 ok(tool.output?.schema?.properties?.json !== undefined, 'output.schema 声明了 json 字段');
 ok(typeof tool.output?.render === 'function', 'output.render 是函数');
+
+/* 宿主级校验：能用宿主自己的 assertSupportedJsonSchema 就跑一遍。
+   注意一个容易搞错的细节：DSH 的 `tools.register()` **只**校验 `output.schema`，
+   完全不看 `parameters`——所以顶层缺 type 的字段表能一路通过注册，只在发给模型时
+   被上游网关拒。这里把 parameters 也交给宿主校验，补上那个空档。
+   找不到宿主包时 SKIP（不判失败），发布机通常都装了 DSH。 */
+try {
+  const hostCandidates = [
+    process.env.DSH_INSTALL_DIR
+      ? join(process.env.DSH_INSTALL_DIR, 'node_modules/@deepseek-ai/dsh-tools/lib/index.js')
+      : null,
+    'C:/Users/全郡/AppData/Local/Programs/DeepSeek Harness/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-tools/lib/index.js',
+  ].filter(Boolean).filter((candidate) => existsSync(candidate));
+  if (hostCandidates.length === 0) {
+    console.log('  SKIP  宿主 dsh-tools 不在本机，跳过 assertSupportedJsonSchema');
+  } else {
+    const host = await import(pathToFileURL(hostCandidates[0]).href);
+    let parametersOk = true;
+    let outputOk = true;
+    try { host.assertSupportedJsonSchema(tool.parameters); } catch (e) { parametersOk = e.message; }
+    try { host.assertSupportedJsonSchema(tool.output.schema); } catch (e) { outputOk = e.message; }
+    ok(parametersOk === true, 'parameters 通过宿主 assertSupportedJsonSchema',
+      parametersOk === true ? '' : String(parametersOk));
+    ok(outputOk === true, 'output.schema 通过宿主 assertSupportedJsonSchema',
+      outputOk === true ? '' : String(outputOk));
+  }
+} catch (error) {
+  ok(false, '宿主 schema 校验脚本本身出错', error.message);
+}
 
 const call = (args) => tool.execute(args);
 

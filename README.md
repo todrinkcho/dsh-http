@@ -77,8 +77,11 @@ plugin_manager remove_bundle target=@todrink/dsh-http
 node _selftest.mjs
 ```
 
-起一个本地 HTTP 服务，跑 49 条用例（文本/JSON/JSON 数组与标量/中文 POST/请求头/404/重定向/超时/
-二进制/存盘/截断/参数校验/HEAD/渲染/参数 schema 形状），全过才返回 0。不联网、不写工作区外文件。
+起一个本地 HTTP 服务，跑 51 条用例（文本/JSON/JSON 数组与标量/中文 POST/请求头/404/重定向/超时/
+二进制/存盘/截断/参数校验/HEAD/渲染/参数 schema 形状/宿主 assertSupportedJsonSchema），
+全过才返回 0。不联网、不写工作区外文件。
+
+`prepublishOnly` 已挂上这条自测：schema 契约一旦被改回去，`npm publish` 会直接失败，发不出去。
 
 ## 已知限制
 
