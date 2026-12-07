@@ -59,16 +59,11 @@ export const HTTP_TOOL_GUIDANCE = [
 ].join('\n');
 
 /**
- * 动态取 `defineTool`：宿主里有就用真的（带 schema 校验），
- * 单独跑测试时退化成恒等函数，方便脱离宿主自测核心逻辑。
+ * 参数直接写成标准 JSON Schema（顶层 `type:'object'` + `properties` + `required`）。
+ * 不要依赖运行时动态 `import('@deepseek-ai/dsh-tools')` 拿 `defineTool`：本插件源码在
+ * `link:` 目录下，动态 import 宿主包会 `ERR_MODULE_NOT_FOUND`，于是静默退化成恒等函数，
+ * 把「字段名表」原样当 schema 发给模型；严格网关会因顶层缺 `type:'object'` 直接 400。
  */
-let defineTool = (def) => def;
-try {
-  const mod = await import('@deepseek-ai/dsh-tools');
-  if (mod && typeof mod.defineTool === 'function') defineTool = mod.defineTool;
-} catch {
-  /* 宿主外运行：保持恒等实现 */
-}
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -242,7 +237,7 @@ export function apply(ctx, config) {
   const disposers = [];
 
   if (ctx.tools !== undefined && typeof ctx.tools.register === 'function') {
-    const definition = defineTool({
+    const definition = {
       name: 'http_request',
       description: [
         '发一个 HTTP(S) 请求，拿回状态码、响应头和正文预览。',
@@ -255,45 +250,49 @@ export function apply(ctx, config) {
       ].join('\n'),
       timeoutMs: DEFAULTS.maxTimeoutMs + 5_000,
       parameters: {
-        url: {
-          type: 'string',
-          required: true,
-          description: '完整 URL，必须 http:// 或 https:// 开头。',
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          url: {
+            type: 'string',
+            description: '完整 URL，必须 http:// 或 https:// 开头。',
+          },
+          method: {
+            type: 'string',
+            description: 'HTTP 方法：GET（默认）/POST/PUT/PATCH/DELETE/HEAD/OPTIONS。',
+          },
+          headers: {
+            type: 'object',
+            additionalProperties: true,
+            description: '请求头对象，如 {"Authorization":"Bearer xxx","X-Request-Id":"1"}；值一律按字符串发送。',
+          },
+          json: {
+            type: 'object',
+            additionalProperties: true,
+            description: 'JSON 请求体（对象）。会自动加 Content-Type: application/json；和 body 二选一。',
+          },
+          body: {
+            type: 'string',
+            description: '原始请求体字符串（表单、纯文本、JSON 数组等）。与 json 二选一。',
+          },
+          timeout_ms: {
+            type: 'number',
+            description: `超时毫秒，默认 ${DEFAULTS.timeoutMs}，上限 ${DEFAULTS.maxTimeoutMs}。`,
+          },
+          max_preview_bytes: {
+            type: 'number',
+            description: `正文预览上限字节，默认 ${DEFAULTS.maxPreviewBytes}，上限 5 MB。`,
+          },
+          save_to: {
+            type: 'string',
+            description: '把完整响应体写到这个绝对路径（下载图片/文件/大 JSON 用）。目录不存在会自动建。',
+          },
+          follow_redirects: {
+            type: 'boolean',
+            description: '是否跟随重定向，默认 true；传 false 时 3xx 原样返回。',
+          },
         },
-        method: {
-          type: 'string',
-          description: 'HTTP 方法：GET（默认）/POST/PUT/PATCH/DELETE/HEAD/OPTIONS。',
-        },
-        headers: {
-          type: 'object',
-          additionalProperties: true,
-          description: '请求头对象，如 {"Authorization":"Bearer xxx","X-Request-Id":"1"}；值一律按字符串发送。',
-        },
-        json: {
-          type: 'object',
-          additionalProperties: true,
-          description: 'JSON 请求体（对象）。会自动加 Content-Type: application/json；和 body 二选一。',
-        },
-        body: {
-          type: 'string',
-          description: '原始请求体字符串（表单、纯文本、JSON 数组等）。与 json 二选一。',
-        },
-        timeout_ms: {
-          type: 'number',
-          description: `超时毫秒，默认 ${DEFAULTS.timeoutMs}，上限 ${DEFAULTS.maxTimeoutMs}。`,
-        },
-        max_preview_bytes: {
-          type: 'number',
-          description: `正文预览上限字节，默认 ${DEFAULTS.maxPreviewBytes}，上限 5 MB。`,
-        },
-        save_to: {
-          type: 'string',
-          description: '把完整响应体写到这个绝对路径（下载图片/文件/大 JSON 用）。目录不存在会自动建。',
-        },
-        follow_redirects: {
-          type: 'boolean',
-          description: '是否跟随重定向，默认 true；传 false 时 3xx 原样返回。',
-        },
+        required: ['url'],
       },
       output: {
         schema: {
@@ -312,7 +311,7 @@ export function apply(ctx, config) {
             truncated: { type: 'boolean' },
             binary: { type: 'boolean' },
             bodyPreview: { type: 'string' },
-            json: { type: 'json', description: '解析后的 JSON 正文（对象、数组或标量）；不是合法 JSON 时不出现。' },
+            json: { description: '解析后的 JSON 正文（对象、数组或标量）；不是合法 JSON 时不出现。' },
             savedTo: { type: 'string' },
             finalUrl: { type: 'string' },
             redirected: { type: 'boolean' },
@@ -327,7 +326,7 @@ export function apply(ctx, config) {
       async execute(args) {
         return runRequest(args ?? {}, { blockedHosts, defaultTimeoutMs, defaultPreviewBytes, allowSaveTo });
       },
-    });
+    };
 
     disposers.push(ctx.tools.register(definition));
   }

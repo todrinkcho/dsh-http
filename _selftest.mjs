@@ -52,16 +52,22 @@ const tool = captured.tools[0];
 ok(tool.name === 'http_request', '工具名是 http_request', tool.name);
 ok(captured.promptSections.length === 1, '注册了 1 段系统提示');
 
-/* 形状断言：DSH 的 defineTool 要的是「参数名 → schema」映射，不是整份 JSON Schema。
-   0.1.5 正是在这里写错，导致装进 DSH 0.2.2-rc.5 就注册失败；这条断言不依赖宿主也能兜住。 */
-const paramNames = Object.keys(tool.parameters ?? {});
-ok(paramNames.length > 0, 'parameters 是非空对象');
-ok(!paramNames.includes('type') && !paramNames.includes('properties') && !paramNames.includes('required'),
-  'parameters 是参数名映射，不是整份 JSON Schema', paramNames.join(','));
-ok(paramNames.every((key) => typeof tool.parameters[key]?.type === 'string'),
-  '每个参数都声明了 type', paramNames.join(','));
-ok(tool.parameters.url?.required === true, 'url 用 required: true 标记必填');
-ok(tool.output?.schema?.properties?.json?.type === 'json', 'json 输出声明为 type: json');
+/* 形状断言：DSH 的 `tools.register` 把 `definition.parameters` **原样**投影给模型，
+   所以这里必须是完整、合法的 JSON Schema（顶层 type:'object' + properties + required）。
+   2026-12-07 的教训：0.1.6 交的是「参数名 → 定义」字段表，顶层缺 type，严格的上游网关
+   （MaaS）会直接 400 / code 400001；`hy4-flash` 之类宽容线路则看不出来。这条断言不依赖
+   宿主也能兜住，防止为了「本地 selftest 好看」再把契约改回去。 */
+ok(tool.parameters?.type === 'object', 'parameters 顶层 type 是 object', String(tool.parameters?.type));
+ok(tool.parameters?.properties && typeof tool.parameters.properties === 'object',
+  'parameters.properties 是对象');
+ok(!('url' in (tool.parameters ?? {})), 'parameters 顶层不直接放参数名（避免当成 schema 关键字）',
+  Object.keys(tool.parameters ?? {}).join(','));
+ok(tool.parameters?.properties?.url?.type === 'string', 'url 声明为 string');
+ok(Array.isArray(tool.parameters?.required) && tool.parameters.required.includes('url'),
+  'url 列在 required 里', JSON.stringify(tool.parameters?.required));
+ok(tool.output?.schema?.type === 'object', 'output.schema 顶层 type 是 object');
+ok(tool.output?.schema?.properties?.json !== undefined, 'output.schema 声明了 json 字段');
+ok(typeof tool.output?.render === 'function', 'output.render 是函数');
 
 const call = (args) => tool.execute(args);
 

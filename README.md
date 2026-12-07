@@ -69,7 +69,7 @@ plugin_manager remove_bundle target=@todrink/dsh-http
 - 已在 macOS 26.4（Apple Silicon，arm64）+ DSH 0.2.2-rc.5 实机验证。
 - 实现只用 Node 内置 `fetch` / `TextDecoder`，没有平台专属路径或命令；工具注册、中文 UTF-8 请求体、响应预览、`save_to` 存盘均可用。
 - 请求头仍是 HTTP 规范的 Latin-1 限制，中文头值会明确报错；这不区分平台。
-- 如果你从旧版本升级：0.1.5 的 `parameters` 用了整份 JSON Schema，DSH 0.2.2-rc.5 会拒绝注册（`parameters.type must be a value schema object`）。本仓库已改为参数名到 schema 的映射；请安装包含该修复的版本。
+- 如果你从旧版本升级：**别再走「参数名到 schema 的映射」这条路**。DSH 的 `tools.register` 把 `definition.parameters` 原样投影给模型，必须是完整合法的 JSON Schema（顶层 `type: 'object'` + `properties` + `required`）。0.1.6 交的是字段表，顶层缺 `type`；严格的 MaaS 网关（`deepseek-flash`、`taocan/deepseek-v4.1-flash-1017` 等）会因此直接返回 `400 / code 400001`，而 `hy4-flash` 之类宽容线路察觉不到。0.1.7 起改为标准 JSON Schema。
 
 ## 自测
 
@@ -77,13 +77,13 @@ plugin_manager remove_bundle target=@todrink/dsh-http
 node _selftest.mjs
 ```
 
-起一个本地 HTTP 服务，跑 46 条用例（文本/JSON/JSON 数组与标量/中文 POST/请求头/404/重定向/超时/
-二进制/存盘/截断/参数校验/HEAD/渲染），全过才返回 0。不联网、不写工作区外文件。
+起一个本地 HTTP 服务，跑 49 条用例（文本/JSON/JSON 数组与标量/中文 POST/请求头/404/重定向/超时/
+二进制/存盘/截断/参数校验/HEAD/渲染/参数 schema 形状），全过才返回 0。不联网、不写工作区外文件。
 
 ## 已知限制
 
 - 请求头只支持 Latin-1（HTTP 规范如此），中文头值会明确报错。
-- `json` 输出用 schema DSL 的 `type: 'json'`，对象 / 数组 / 标量都能拿到；不要改成 `type: 'object'`，那会把数组和标量从 `json` 里挤掉。
+- `json` 输出字段不声明 `type`（无类型的空 schema，等于「任意 JSON」），对象 / 数组 / 标量都能拿到；一旦写成 `type: 'object'`，数组和标量就会被校验掉。参数侧同理：DSH 的 schema 校验器不接受 `type: 'json'`，那是它自己的 DSL，不是 JSON Schema。
 - 不支持客户端证书 / 自签名证书放行（要连自签内网服务先用 shell 工具或改插件）。
 - 不支持 multipart 上传（`-F` 那种）；要传文件先 `save_to`/脚本，或后续加 `form` 参数。
 - 大文件必须给 `save_to`；不给只回预览（默认 100 KB）。
